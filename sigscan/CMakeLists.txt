@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.16)
+set(CMAKE_ASM_NASM_OBJECT_FORMAT elf64)
+project(sigscan LANGUAGES C ASM_NASM)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(VARIANT 1 CACHE STRING "Signature variant (1..8)")
+if(NOT VARIANT MATCHES "^[1-8]$")
+  message(FATAL_ERROR "VARIANT must be 1..8")
+endif()
+add_executable(sigscan src/main.c src/scanner.asm)
+target_compile_definitions(sigscan PRIVATE VARIANT=${VARIANT})
+target_compile_options(sigscan PRIVATE
+  "$<$<COMPILE_LANGUAGE:C>:-Wall;-Wextra;-g>"
+  "$<$<COMPILE_LANGUAGE:ASM_NASM>:-g;-F;dwarf>")
+enable_testing()
+add_test(NAME scanner COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test.sh $<TARGET_FILE:sigscan> ${VARIANT})
