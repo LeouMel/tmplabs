@@ -1,6 +1,3 @@
-// check.hpp - макрос CHECK_EQ для автоматической проверки результатов.
-// Каждая проверка печатает строку "[ OK ]" или "[FAIL]", в конце программы
-// печатается итог вида "17 of 17 checks passed - all OK".
 #pragma once
 
 #include <cstdio>
@@ -8,11 +5,9 @@
 #include <sstream>
 #include <string>
 
-static int g_checks_total = 0;    // всего проверок
-static int g_checks_failed = 0;   // провалено
+static int g_checks_total = 0;
+static int g_checks_failed = 0;
 
-// Напечатать значение любого целого типа (для сообщений о провале).
-// uint8_t/char печатаем как число, иначе ostringstream выведет символ.
 template <class T>
 static std::string chk_str(const T& v) {
     std::ostringstream s;
@@ -30,7 +25,7 @@ static std::string chk_str(const T& v) {
         auto _exp = (expected);                                                   \
         if (_got == _exp) {                                                         \
             std::printf("[ OK ] %s\n", #expr);                            \
-        } else {                                                                   \
+        }  else {                                                                   \
             ++g_checks_failed;                                                       \
             std::printf("[FAIL] %s: получено %s, ожидалось %s\n", #expr,  \
                         chk_str(_got).c_str(), chk_str(_exp).c_str());    \

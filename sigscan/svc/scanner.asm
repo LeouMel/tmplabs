@@ -1,64 +1,57 @@
-; scanner.asm - сигнатурный сканер, NASM, x86-64 Linux
-default rel                      ; адресация относительно RIP
+default rel
 
-global find_sig, scan_file, scan_dir   ; видны из C
-extern report_result                 ; определена в main.c
+global find_sig, scan_file, scan_dir
+extern report_result
 
-; Номера системных вызовов Linux x86-64
 SYS_READ          equ 0
 SYS_OPEN          equ 2
 SYS_CLOSE         equ 3
 SYS_GETDENTS64    equ 217
 
-; Флаги open
 O_RDONLY          equ 0
 O_DIRECTORY       equ 0x10000
 
-; Поля структуры linux_dirent64
 D_RECLEN          equ 16
 D_TYPE            equ 18
 D_NAME            equ 19
-DT_REG            equ 8          ; обычный файл
+DT_REG            equ 8
 
-; Размеры буферов
-BUF_SIZE          equ 4*1024*1024 ; 4 МиБ на содержимое файла
+BUF_SIZE          equ 4*1024*1024
 DIR_BUF_SIZE      equ 32768
 PATH_BUF_SIZE     equ 4096
 
 section .bss
     alignb 16
-file_buf:   resb BUF_SIZE      ; содержимое проверяемого файла
-dir_buf:    resb DIR_BUF_SIZE  ; записи каталога
-path_buf:   resb PATH_BUF_SIZE ; полный путь каталог/имя
-prefix_len: resq 1             ; длина части каталог/
+file_buf:   resb BUF_SIZE
+dir_buf:    resb DIR_BUF_SIZE
+path_buf:   resb PATH_BUF_SIZE
+prefix_len: resq 1
 
 section .text
-; rdi = buf, rsi = len, rdx = sig, rcx = siglen
-; возврат: rax = смещение первого вхождения или -1
 find_sig:
-    test rcx, rcx          ; пустая сигнатура - нечего искать
+    test rcx, rcx
     jz   .not_found
-    cmp rsi, rcx           ; файл короче сигнатуры
+    cmp rsi, rcx
     jb   .not_found
 
     mov r8, rsi
-    sub r8, rcx            ; r8 = последняя допустимая позиция n-m
-    xor r9, r9             ; r9 = i = 0
+    sub r8, rcx
+    xor r9, r9
 
-.outer:                    ; цикл по начальным позициям
+.outer:
     cmp r9, r8
-    ja .not_found          ; i > n-m - все позиции проверены
-    lea r11, [rdi + r9]    ; r11 = &buf[i]
-    xor r10, r10           ; r10 = j = 0
+    ja .not_found
+    lea r11, [rdi + r9]
+    xor r10, r10
 
-.inner:                    ; цикл сравнения байтов
-    mov al, [r11 + r10]    ; al = buf[i+j]
-    cmp al, [rdx + r10]    ; сравниваем с sig[j]
-    jne .next              ; не совпало - следующая позиция
+.inner:
+    mov al, [r11 + r10]
+    cmp al, [rdx + r10]
+    jne .next
     inc r10
     cmp r10, rcx
-    jb .inner              ; j < m - продолжаем сравнение
-    mov rax, r9            ; совпали все m байтов
+    jb .inner
+    mov rax, r9
     ret
 
 .next:
@@ -68,40 +61,38 @@ find_sig:
 .not_found:
     mov rax, -1
     ret
-; rdi = path, rsi = sig, rdx = siglen
-; возврат: смещение, -1 (не найдено) или -2 (ошибка)
+
 scan_file:
-    push rbx               ; сохраняемые регистры, которые используем
+    push rbx
     push r12
     push r13
     push r14
-    sub rsp, 8             ; выравнивание стека на 16
+    sub rsp, 8
 
-    mov r12, rsi           ; r12 = sig
-    mov r13, rdx           ; r13 = siglen
+    mov r12, rsi
+    mov r13, rdx
 
-    ; fd = open(path, O_RDONLY)
     mov eax, SYS_OPEN
     mov esi, O_RDONLY
     xor edx, edx
     syscall
     test rax, rax
-    js .error              ; отрицательный результат - ошибка
-    mov rbx, rax           ; rbx = fd
-    xor r14, r14           ; r14 = прочитано байтов
+    js .error
+    mov rbx, rax
+    xor r14, r14
 
 .read_loop:
     mov rdx, BUF_SIZE
-    sub rdx, r14           ; rdx = свободное место в буфере
-    jz .read_done          ; буфер заполнен
-    xor eax, eax           ; SYS_READ = 0
+    sub rdx, r14
+    jz .read_done
+    xor eax, eax
     mov rdi, rbx
     lea rsi, [file_buf]
-    add rsi, r14           ; дописываем в конец прочитанного
+    add rsi, r14
     syscall
     test rax, rax
     js .error_close
-    jz .read_done          ; 0 - конец файла
+    jz .read_done
     add r14, rax
     jmp .read_loop
 
@@ -110,7 +101,7 @@ scan_file:
     mov rdi, rbx
     syscall
 
-    lea rdi, [file_buf]    ; find_sig(file_buf, r14, sig, siglen)
+    lea rdi, [file_buf]
     mov rsi, r14
     mov rdx, r12
     mov rcx, r13
@@ -132,22 +123,20 @@ scan_file:
     pop r12
     pop rbx
     ret
-; rdi = dirpath, rsi = sig, rdx = siglen
-; возврат: число заражённых файлов или -1 при ошибке
+
 scan_dir:
-    push rbx                      ; rbx = fd каталога
-    push rbp                      ; rbp = сколько байтов вернул getdents64
-    push r12                      ; r12 = sig
-    push r13                      ; r13 = siglen
-    push r14                      ; r14 = позиция в dir_buf
-    push r15                      ; r15 = счётчик заражённых
-    sub rsp, 8                    ; выравнивание + ячейка [rsp] для результата
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 8
 
     mov r12, rsi
     mov r13, rdx
     xor r15, r15
 
-; 1. Копируем путь каталога в path_buf
     lea r8, [path_buf]
     xor ecx, ecx
 .copy_dir:
@@ -156,13 +145,13 @@ scan_dir:
     test al, al
     jz   .copy_dir_done
     inc rcx
-    cmp rcx, PATH_BUF_SIZE - 256   ; оставляем место под имя файла
+    cmp rcx, PATH_BUF_SIZE - 256
     jb   .copy_dir
-    jmp   .fail                    ; путь слишком длинный
+    jmp   .fail
 .copy_dir_done:
     test rcx, rcx
     jz   .add_slash
-    cmp byte [r8 + rcx - 1], '/'   ; уже заканчивается на '/'?
+    cmp byte [r8 + rcx - 1], '/'
     je   .slash_ok
 .add_slash:
     mov byte [r8 + rcx], '/'
@@ -170,7 +159,6 @@ scan_dir:
 .slash_ok:
     mov [prefix_len], rcx
 
-; 2. Открываем каталог (rdi по-прежнему указывает на путь)
     mov eax, SYS_OPEN
     mov esi, O_RDONLY | O_DIRECTORY
     xor edx, edx
@@ -179,7 +167,6 @@ scan_dir:
     js   .fail
     mov rbx, rax
 
-; 3. Читаем порцию записей каталога
 .read_dir:
     mov eax, SYS_GETDENTS64
     mov rdi, rbx
@@ -188,20 +175,18 @@ scan_dir:
     syscall
     test rax, rax
     js   .fail_close
-    jz   .done                     ; 0 - записи закончились
+    jz   .done
     mov rbp, rax
     xor r14, r14
 
-; 4. Перебираем записи в буфере
 .next_entry:
     cmp r14, rbp
-    jae  .read_dir                 ; порция обработана - читаем следующую
+    jae  .read_dir
     lea r8, [dir_buf]
-    add r8, r14                    ; r8 = адрес текущей записи
+    add r8, r14
     cmp byte [r8 + D_TYPE], DT_REG
-    jne  .advance                  ; не обычный файл - пропускаем
+    jne  .advance
 
-; 5. Дописываем имя файла после каталог/
     lea rsi, [r8 + D_NAME]
     lea rdi, [path_buf]
     add rdi, [prefix_len]
@@ -213,21 +198,19 @@ scan_dir:
     test al, al
     jnz  .copy_name
 
-; 6. Проверяем файл
     lea rdi, [path_buf]
     mov rsi, r12
     mov rdx, r13
     call scan_file
-    mov [rsp], rax                 ; сохраняем результат
+    mov [rsp], rax
     test rax, rax
     js .report
-    inc r15                        ; найдено - увеличиваем счётчик
+    inc r15
 .report:
     lea rdi, [path_buf]
     mov rsi, [rsp]
     call report_result wrt ..plt
 
-; 7. Переходим к следующей записи
 .advance:
     lea r8, [dir_buf]
     movzx eax, word [r8 + r14 + D_RECLEN]
